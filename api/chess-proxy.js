@@ -17,19 +17,25 @@ module.exports = async (req, res) => {
         return res.status(405).json({ error: 'Method not allowed' });
     }
     
-    const { endpoint } = req.query;
+    // Parser l'URL manuellement pour être robuste
+    const protocol = req.headers['x-forwarded-proto'] || 'https';
+    const host = req.headers.host;
+    const fullUrl = `${protocol}://${host}${req.url}`;
+    const url = new URL(fullUrl);
+    const endpoint = url.searchParams.get('endpoint');
     
     if (!endpoint) {
-        return res.status(400).json({ error: 'Endpoint parameter is required' });
+        return res.status(400).json({ error: 'Endpoint parameter is required', url: req.url });
     }
     
     // Valider que l'endpoint commence par "player/"
     if (!endpoint.startsWith('player/')) {
-        return res.status(400).json({ error: 'Invalid endpoint. Must start with "player/"' });
+        return res.status(400).json({ error: 'Invalid endpoint. Must start with "player/"', received: endpoint });
     }
     
     try {
         const chessApiUrl = `https://api.chess.com/pub/${endpoint}`;
+        console.log('Fetching:', chessApiUrl);
         
         const response = await fetch(chessApiUrl, {
             method: 'GET',
@@ -41,9 +47,11 @@ module.exports = async (req, res) => {
         
         if (!response.ok) {
             const errorText = await response.text();
+            console.error('Chess.com API error:', response.status, errorText);
             return res.status(response.status).json({
                 error: `Chess.com API error: ${response.status}`,
-                details: errorText
+                url: chessApiUrl,
+                details: errorText.substring(0, 500)
             });
         }
         
