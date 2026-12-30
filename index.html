@@ -110,12 +110,7 @@
         </footer>
     </div>
 
-    <!-- Configuration Supabase (injectée par Vercel) -->
-    <script>
-        // Ces variables seront remplies depuis les variables d'environnement Vercel
-        window.SUPABASE_URL = '{{SUPABASE_URL}}';
-        window.SUPABASE_ANON_KEY = '{{SUPABASE_ANON_KEY}}';
-    </script>
+    <!-- Configuration chargée dynamiquement depuis /api/config -->
     <script src="js/chess-api.js"></script>
     <script src="js/analyzer.js"></script>
     <script src="js/supabase.js"></script>

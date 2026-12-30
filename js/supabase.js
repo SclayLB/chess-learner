@@ -1,18 +1,50 @@
 // Client Supabase pour sauvegarder les analyses
-// Nécessite les clés Supabase configurées dans Vercel
+// Récupère la configuration depuis /api/config (serverless function)
 
 class SupabaseClient {
     constructor() {
-        // Ces valeurs seront injectées via les variables d'environnement Vercel
-        this.url = window.SUPABASE_URL || '';
-        this.key = window.SUPABASE_ANON_KEY || '';
-        this.enabled = this.url && this.key;
+        this.url = '';
+        this.key = '';
+        this.enabled = false;
+        this.initialized = false;
+    }
+
+    /**
+     * Initialise le client en récupérant la config depuis l'API
+     */
+    async init() {
+        if (this.initialized) return;
+        
+        try {
+            const response = await fetch('/api/config');
+            if (!response.ok) {
+                console.log('API config non disponible, Supabase désactivé');
+                return;
+            }
+            
+            const config = await response.json();
+            this.url = config.supabaseUrl || '';
+            this.key = config.supabaseAnonKey || '';
+            this.enabled = !!(this.url && this.key);
+            this.initialized = true;
+            
+            if (this.enabled) {
+                console.log('Supabase configuré et actif');
+            } else {
+                console.log('Supabase non configuré (variables manquantes)');
+            }
+            
+        } catch (error) {
+            console.error('Erreur initialisation Supabase:', error);
+        }
     }
 
     /**
      * Sauvegarde une analyse dans Supabase
      */
     async saveAnalysis(analysis) {
+        await this.init();
+        
         if (!this.enabled) {
             console.log('Supabase non configuré, analyse non sauvegardée');
             return null;
@@ -47,7 +79,7 @@ class SupabaseClient {
             }
             
             const data = await response.json();
-            console.log('Analyse sauvegardée:', data);
+            console.log('Analyse sauvegardée dans Supabase');
             return data[0];
             
         } catch (error) {
@@ -60,6 +92,7 @@ class SupabaseClient {
      * Récupère l'historique des analyses d'un utilisateur
      */
     async getUserHistory(username, limit = 10) {
+        await this.init();
         if (!this.enabled) return [];
         
         try {
@@ -86,6 +119,7 @@ class SupabaseClient {
      * Récupère les statistiques globales
      */
     async getGlobalStats() {
+        await this.init();
         if (!this.enabled) return null;
         
         try {
