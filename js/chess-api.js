@@ -58,8 +58,8 @@ class ChessAPI {
         const recentArchives = archives.archives.slice(-monthsCount);
         
         for (const archiveUrl of recentArchives) {
-            // Extraire année et mois de l'URL
-            const matches = archiveUrl.match(/\/(\d{4})\/(\d{2})\/$/);
+            // Extraire année et mois de l'URL (slash final optionnel)
+            const matches = archiveUrl.match(/\/(\d{4})\/(\d{2})\/?$/);
             if (matches) {
                 const [, year, month] = matches;
                 try {
@@ -68,6 +68,8 @@ class ChessAPI {
                 } catch (e) {
                     console.warn(`Impossible de récupérer ${year}/${month}:`, e.message);
                 }
+            } else {
+                console.warn('URL archive non parsée:', archiveUrl);
             }
         }
         
