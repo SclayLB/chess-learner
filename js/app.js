@@ -71,15 +71,7 @@
             setLoadingStep('Validation du pseudo...');
             const profile = await chessAPI.getPlayerProfile(username);
             
-            // Étape 2 : Récupérer la liste des archives
-            setLoadingStep('Récupération de l\'historique...');
-            const archives = await chessAPI.getPlayerGames(username);
-            
-            if (!archives.archives || archives.archives.length === 0) {
-                throw new Error('Aucune partie trouvée pour ce joueur');
-            }
-            
-            // Étape 3 : Récupérer les parties récentes (3 derniers mois)
+            // Étape 2 : Récupérer les parties récentes (3 derniers mois)
             setLoadingStep('Récupération des parties récentes...');
             const games = await chessAPI.getRecentGames(username, 3);
             
@@ -87,7 +79,7 @@
                 throw new Error('Aucune partie récente trouvée');
             }
             
-            // Étape 4 : Filtrer les parties de l'utilisateur
+            // Étape 3 : Filtrer les parties de l'utilisateur
             setLoadingStep('Analyse des parties...');
             const userGames = chessAPI.filterUserGames(games, username);
             
@@ -95,15 +87,15 @@
                 throw new Error('Aucune partie trouvée où vous étiez impliqué');
             }
             
-            // Étape 5 : Analyser
+            // Étape 4 : Analyser
             setLoadingStep('Génération de votre leçon personnalisée...');
             const analysis = analyzer.analyze(userGames, username);
             
-            // Étape 6 : Sauvegarder dans Supabase (si configuré)
+            // Étape 5 : Sauvegarder dans Supabase (si configuré)
             setLoadingStep('Sauvegarde de votre analyse...');
             await supabase.saveAnalysis(analysis);
             
-            // Étape 7 : Afficher les résultats
+            // Étape 6 : Afficher les résultats
             completeProgress();
             setTimeout(() => showResults(analysis), 500);
             

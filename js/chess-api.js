@@ -48,28 +48,24 @@ class ChessAPI {
 
     /**
      * Récupère les parties des N derniers mois
+     * Itère directement sur les mois sans dépendre de la liste des archives
+     * (l'API Chess.com a changé de format pour /games)
      */
     async getRecentGames(username, monthsCount = 3) {
-        const archives = await this.getPlayerGames(username);
         const games = [];
         const now = new Date();
         
-        // Prendre les N derniers archives disponibles
-        const recentArchives = archives.archives.slice(-monthsCount);
-        
-        for (const archiveUrl of recentArchives) {
-            // Extraire année et mois de l'URL (slash final optionnel)
-            const matches = archiveUrl.match(/\/(\d{4})\/(\d{2})\/?$/);
-            if (matches) {
-                const [, year, month] = matches;
-                try {
-                    const monthlyData = await this.getMonthlyGames(username, year, month);
+        for (let i = 0; i < monthsCount; i++) {
+            const date = new Date(now.getFullYear(), now.getMonth() - i, 1);
+            const year = date.getFullYear();
+            const month = String(date.getMonth() + 1).padStart(2, '0');
+            try {
+                const monthlyData = await this.getMonthlyGames(username, year, month);
+                if (monthlyData.games && monthlyData.games.length > 0) {
                     games.push(...monthlyData.games);
-                } catch (e) {
-                    console.warn(`Impossible de récupérer ${year}/${month}:`, e.message);
                 }
-            } else {
-                console.warn('URL archive non parsée:', archiveUrl);
+            } catch (e) {
+                console.warn(`Impossible de récupérer ${year}/${month}:`, e.message);
             }
         }
         
