@@ -111,9 +111,8 @@
     </div>
 
     <!-- Configuration chargée dynamiquement depuis /api/config -->
-    <!-- Librairies externes : chess.js et Stockfish pour l'analyse moteur -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/stockfish@16.0.0/src/stockfish-nnue-16.js"></script>
+    <!-- Librairies self-hostées : chess.js (Stockfish est chargé en Worker dans engine.js) -->
+    <script src="vendor/chess.min.js"></script>
     <script src="js/chess-api.js"></script>
     <script src="js/analyzer.js"></script>
     <script src="js/engine.js"></script>
