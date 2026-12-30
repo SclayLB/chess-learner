@@ -4,13 +4,14 @@
 class ChessAnalyzer {
     constructor() {
         this.openingPatterns = {
-            'e4': 'Ouverture en jeu de centre (1.e4)',
-            'd4': 'Ouverture fermé (1.d4)',
-            'c4': 'Ouverture anglaise (1.c4)',
-            'Nf3': 'Ouverture Réti (1.Cf3)',
-            'g3': "Ouverture King's Indian Attack",
-            'f4': 'Ouverture Bird',
-            'b3': 'Ouverture Larsen'
+            'e4': 'Jeu de centre (1.e4)',
+            'd4': 'Jeu fermé (1.d4)',
+            'c4': 'Anglaise (1.c4)',
+            'Nf3': 'Réti (1.Cf3)',
+            'g3': "King's Indian Attack",
+            'f4': 'Oiseau (1.f4)',
+            'b3': 'Larsen (1.b3)',
+            'Nf3': 'Réti (1.Cf3)'
         };
     }
 
@@ -19,21 +20,24 @@ class ChessAnalyzer {
      */
     analyze(games, username) {
         if (!games || games.length === 0) {
-            return {
-                error: 'Aucune partie trouvée pour cet utilisateur'
-            };
+            return { error: 'Aucune partie trouvée pour cet utilisateur' };
         }
         
+        const api = new ChessAPI();
         const stats = this.calculateStats(games, username);
         const openings = this.analyzeOpenings(games, username);
+        const timeStats = this.analyzeTimeControls(games, username);
+        const keyGames = this.findKeyGames(games, username);
         const mistakes = this.detectCommonMistakes(games, username);
-        const lessons = this.generateLessons(stats, openings, mistakes);
+        const lessons = this.generateLessons(stats, openings, mistakes, timeStats);
         
         return {
             username,
             totalGames: games.length,
             stats,
             openings,
+            timeStats,
+            keyGames,
             mistakes,
             lessons,
             analyzedAt: new Date().toISOString()
@@ -45,7 +49,7 @@ class ChessAnalyzer {
      */
     calculateStats(games, username) {
         const api = new ChessAPI();
-        let wins = 0, losses = 0, draws = 0;
+        let wins = 0, losses = 0, draws = 0, unknown = 0;
         let asWhite = 0, asBlack = 0;
         let whiteWins = 0, blackWins = 0;
         
@@ -64,19 +68,23 @@ class ChessAnalyzer {
                 losses++;
             } else if (result === 'draw') {
                 draws++;
+            } else {
+                unknown++;
             }
         });
         
         const total = games.length;
+        const known = wins + losses + draws;
         
         return {
             total,
             wins,
             losses,
             draws,
-            winRate: total > 0 ? ((wins / total) * 100).toFixed(1) : 0,
-            lossRate: total > 0 ? ((losses / total) * 100).toFixed(1) : 0,
-            drawRate: total > 0 ? ((draws / total) * 100).toFixed(1) : 0,
+            unknown,
+            winRate: known > 0 ? ((wins / known) * 100).toFixed(1) : 0,
+            lossRate: known > 0 ? ((losses / known) * 100).toFixed(1) : 0,
+            drawRate: known > 0 ? ((draws / known) * 100).toFixed(1) : 0,
             asWhite,
             asBlack,
             whiteWinRate: asWhite > 0 ? ((whiteWins / asWhite) * 100).toFixed(1) : 0,
@@ -85,50 +93,140 @@ class ChessAnalyzer {
     }
 
     /**
-     * Analyse les ouvertures jouées
+     * Analyse les ouvertures jouées avec winrate
      */
     analyzeOpenings(games, username) {
-        const openingCounts = {};
         const api = new ChessAPI();
+        const openingStats = {};
         
         games.forEach(game => {
-            const pgn = game.pgn || '';
-            // Extraire les premiers coups de l'ouverture
-            const moves = this.extractOpeningMoves(pgn);
+            const moves = this.extractOpeningMoves(game.pgn);
             if (moves.length > 0) {
                 const firstMove = moves[0];
-                openingCounts[firstMove] = (openingCounts[firstMove] || 0) + 1;
+                if (!openingStats[firstMove]) {
+                    openingStats[firstMove] = { count: 0, wins: 0, losses: 0, draws: 0 };
+                }
+                openingStats[firstMove].count++;
+                const result = api.getUserResult(game, username);
+                if (result === 'win') openingStats[firstMove].wins++;
+                else if (result === 'loss') openingStats[firstMove].losses++;
+                else if (result === 'draw') openingStats[firstMove].draws++;
             }
         });
         
-        // Trier par fréquence
-        const sorted = Object.entries(openingCounts)
-            .sort((a, b) => b[1] - a[1])
-            .slice(0, 5)
-            .map(([move, count]) => ({
+        const sorted = Object.entries(openingStats)
+            .map(([move, s]) => ({
                 move,
-                count,
-                percentage: ((count / games.length) * 100).toFixed(1),
+                count: s.count,
+                percentage: ((s.count / games.length) * 100).toFixed(1),
+                winRate: (s.wins + s.losses + s.draws) > 0 ? ((s.wins / (s.wins + s.losses + s.draws)) * 100).toFixed(1) : 0,
                 description: this.openingPatterns[move] || 'Ouverture atypique'
-            }));
+            }))
+            .sort((a, b) => b.count - a.count)
+            .slice(0, 5);
         
         return sorted;
     }
 
     /**
      * Extrait les premiers coups d'une partie PGN
+     * Supprime les headers PGN ([Event ...], [Site ...], etc.)
      */
     extractOpeningMoves(pgn) {
+        if (!pgn) return [];
+        
+        // Supprimer les headers PGN (lignes commençant par [)
+        const withoutHeaders = pgn.replace(/^\s*\[[^\]]*\]\s*$/gm, '');
+        
         // Nettoyer le PGN
-        const cleanPgn = pgn
-            .replace(/\{[^}]*\}/g, '') // Enlever les commentaires
-            .replace(/;[^\n]*/g, '') // Enlever les commentaires ligne
-            .replace(/\d+\./g, '') // Enlever les numéros de coup
-            .replace(/\$/g, '') // Enlever les annotations
+        const cleanPgn = withoutHeaders
+            .replace(/\{[^}]*\}/g, '')
+            .replace(/;[^\n]*/g, '')
+            .replace(/\d+\.+(\s*\.\s*\.)?/g, '')
+            .replace(/\$/g, '')
+            .replace(/\([^)]*\)/g, '')
             .trim();
         
-        const moves = cleanPgn.split(/\s+/).filter(m => m.length > 0);
-        return moves.slice(0, 10); // Premiers 10 coups
+        const moves = cleanPgn.split(/\s+/).filter(m => 
+            m.length > 0 && !m.startsWith('[') && !m.includes('"')
+        );
+        return moves.slice(0, 10);
+    }
+
+    /**
+     * Compte le nombre de coups d'une partie PGN
+     */
+    countMoves(pgn) {
+        if (!pgn) return 0;
+        const withoutHeaders = pgn.replace(/^\s*\[[^\]]*\]\s*$/gm, '');
+        const cleanPgn = withoutHeaders
+            .replace(/\{[^}]*\}/g, '')
+            .replace(/\d+\.+(\s*\.\s*\.)?/g, '')
+            .replace(/\([^)]*\)/g, '')
+            .trim();
+        const moves = cleanPgn.split(/\s+/).filter(m => 
+            m.length > 0 && !m.startsWith('[') && !m.includes('"') && 
+            !/^(1-0|0-1|1\/2-1\/2|\*|1\/2)$/.test(m)
+        );
+        return moves.length;
+    }
+
+    /**
+     * Analyse par type de cadence (bullet, blitz, rapid, daily)
+     */
+    analyzeTimeControls(games, username) {
+        const api = new ChessAPI();
+        const categories = {};
+        
+        games.forEach(game => {
+            const tc = game.time_class || 'unknown';
+            if (!categories[tc]) {
+                categories[tc] = { count: 0, wins: 0, losses: 0, draws: 0 };
+            }
+            categories[tc].count++;
+            const result = api.getUserResult(game, username);
+            if (result === 'win') categories[tc].wins++;
+            else if (result === 'loss') categories[tc].losses++;
+            else if (result === 'draw') categories[tc].draws++;
+        });
+        
+        return Object.entries(categories).map(([tc, s]) => ({
+            timeClass: tc,
+            count: s.count,
+            winRate: (s.wins + s.losses + s.draws) > 0 ? ((s.wins / (s.wins + s.losses + s.draws)) * 100).toFixed(1) : 0,
+            wins: s.wins,
+            losses: s.losses,
+            draws: s.draws
+        })).sort((a, b) => b.count - a.count);
+    }
+
+    /**
+     * Trouve les parties clés (plus longue, plus courte, etc.)
+     */
+    findKeyGames(games, username) {
+        const api = new ChessAPI();
+        const gamesWithMoves = games.map(g => ({
+            game: g,
+            moves: this.countMoves(g.pgn),
+            result: api.getUserResult(g, username),
+            url: g.url || ''
+        })).filter(g => g.moves > 0);
+        
+        if (gamesWithMoves.length === 0) return null;
+        
+        const sortedByLength = [...gamesWithMoves].sort((a, b) => b.moves - a.moves);
+        const longest = sortedByLength[0];
+        const shortest = sortedByLength[sortedByLength.length - 1];
+        
+        // Meilleure victoire (partie la plus longue gagnée)
+        const wins = gamesWithMoves.filter(g => g.result === 'win');
+        const bestWin = wins.length > 0 ? wins.sort((a, b) => b.moves - a.moves)[0] : null;
+        
+        // Pire défaite (partie la plus courte perdue = blunder probable)
+        const losses = gamesWithMoves.filter(g => g.result === 'loss');
+        const worstLoss = losses.length > 0 ? losses.sort((a, b) => a.moves - b.moves)[0] : null;
+        
+        return { longest, shortest, bestWin, worstLoss, total: gamesWithMoves.length };
     }
 
     /**
@@ -139,31 +237,27 @@ class ChessAnalyzer {
         const mistakes = {
             blunders: 0,
             timeouts: 0,
-            poorOpenings: 0,
+            shortLosses: 0,
             patterns: []
         };
         
         games.forEach(game => {
             const result = api.getUserResult(game, username);
             const pgn = game.pgn || '';
+            const moves = this.countMoves(pgn);
             
             // Détecter les timeouts
-            if (game.time_class === 'blitz' || game.time_class === 'bullet') {
-                // Analyser si la partie s'est terminée par timeout
-                if (pgn.includes(' loses on time') || pgn.includes(' wins on time')) {
-                    mistakes.timeouts++;
-                }
+            if (pgn.includes('loses on time') || pgn.includes('wins on time') || 
+                pgn.includes('perdu sur le temps')) {
+                mistakes.timeouts++;
             }
             
-            // Détecter les erreurs grossières (blunders)
-            // Une partie perdue rapidement peut indiquer un blunder
-            const moves = this.extractOpeningMoves(pgn);
-            if (moves.length < 15 && result === 'loss') {
-                mistakes.blunders++;
+            // Parties très courtes perdues = blunder probable
+            if (result === 'loss' && moves > 0 && moves < 20) {
+                mistakes.shortLosses++;
             }
         });
         
-        // Générer des patterns basés sur les statistiques
         if (mistakes.timeouts > games.length * 0.2) {
             mistakes.patterns.push({
                 type: 'time_management',
@@ -172,11 +266,11 @@ class ChessAnalyzer {
             });
         }
         
-        if (mistakes.blunders > games.length * 0.15) {
+        if (mistakes.shortLosses > games.length * 0.15) {
             mistakes.patterns.push({
                 type: 'blunders',
                 severity: 'medium',
-                message: `Vous faites beaucoup d'erreurs grossières (${mistakes.blunders} parties). Prenez le temps d'analyser la position avant de jouer.`
+                message: `Vous perdez souvent très tôt (${mistakes.shortLosses} parties en moins de 20 coups). Analysez vos ouvertures et votre préparation.`
             });
         }
         
@@ -186,53 +280,35 @@ class ChessAnalyzer {
     /**
      * Génère des leçons personnalisées
      */
-    generateLessons(stats, openings, mistakes) {
+    generateLessons(stats, openings, mistakes, timeStats) {
         const lessons = [];
         
-        // Leçon sur le taux de victoires
-        if (stats.winRate < 40) {
+        if (stats.winRate < 40 && stats.total > 0) {
             lessons.push({
                 category: 'Résultats',
                 priority: 'high',
                 title: 'Améliorer votre taux de victoire',
-                content: `Votre taux de victoire est de ${stats.winRate}%. Concentrez-vous sur l'analyse de vos parties perdues pour identifier vos erreurs récurrentes.`,
-                actions: [
-                    'Analysez chaque partie perdue avec un moteur d\'échecs',
-                    'Identifiez le moment clé où vous avez perdu l\'avantage',
-                    'Travaillez vos finales de partie'
-                ]
+                content: `Votre taux de victoire est de ${stats.winRate}%. Concentrez-vous sur l'analyse de vos parties perdues.`,
             });
         } else if (stats.winRate >= 60) {
             lessons.push({
                 category: 'Résultats',
                 priority: 'low',
                 title: 'Excellent travail !',
-                content: `Avec un taux de victoire de ${stats.winRate}%, vous êtes sur la bonne voie. Continuez à affiner votre jeu.`,
-                actions: [
-                    'Analysez vos victoires pour comprendre vos forces',
-                    'Travaillez sur des adversaires plus forts',
-                    'Participez à des tournois'
-                ]
+                content: `Avec un taux de victoire de ${stats.winRate}%, vous êtes sur la bonne voie.`,
             });
         }
         
-        // Leçon sur les ouvertures
         if (openings.length > 0) {
             const mainOpening = openings[0];
             lessons.push({
                 category: 'Ouvertures',
                 priority: 'medium',
                 title: `Maîtrisez votre ouverture préférée`,
-                content: `Vous jouez principalement ${mainOpening.description} (${mainOpening.percentage}% de vos parties). Approfondissez cette ouverture.`,
-                actions: [
-                    `Étudiez les variations principales de ${mainOpening.move}`,
-                    'Apprenez les plans typiques des milieux de partie',
-                    'Pratiquez avec des exercices tactiques'
-                ]
+                content: `Vous jouez principalement ${mainOpening.description} (${mainOpening.percentage}% de vos parties, ${mainOpening.winRate}% de victoires). Approfondissez cette ouverture.`,
             });
         }
         
-        // Leçon sur la gestion du temps
         const timePattern = mistakes.patterns.find(p => p.type === 'time_management');
         if (timePattern) {
             lessons.push({
@@ -240,26 +316,17 @@ class ChessAnalyzer {
                 priority: 'high',
                 title: 'Améliorez votre gestion du temps',
                 content: timePattern.message,
-                actions: [
-                    'Jouez des parties plus lentes pour réfléchir',
-                    'Développez une routine de pensée avant chaque coup',
-                    'Travaillez votre calcul des variations'
-                ]
             });
         }
         
-        // Leçon générale basée sur le style de jeu
-        if (stats.asWhite > stats.asBlack * 1.5) {
+        // Leçon sur la cadence préférée
+        if (timeStats.length > 0) {
+            const main = timeStats[0];
             lessons.push({
-                category: 'Stratégie',
-                priority: 'medium',
-                title: 'Équilibrez votre jeu avec les Blancs et les Noirs',
-                content: `Vous jouez beaucoup plus avec les Blancs (${stats.asWhite} parties) qu'avec les Noirs (${stats.asBlack} parties). Travaillez vos défenses.`,
-                actions: [
-                    'Étudiez les défenses contre 1.e4 et 1.d4',
-                    'Apprenez à transformer une position égale en avantage',
-                    'Travaillez votre jeu positionnel'
-                ]
+                category: 'Cadence',
+                priority: 'low',
+                title: `Spécialisez-vous sur le ${main.timeClass}`,
+                content: `Vous jouez mostly du ${main.timeClass} (${main.count} parties, ${main.winRate}% de victoires). Concentrez vos efforts sur ce format.`,
             });
         }
         
@@ -274,7 +341,7 @@ class ChessAnalyzer {
             return `<div class="error-card"><div class="error-icon">⚠️</div><p>${analysis.error}</p></div>`;
         }
         
-        const { stats, openings, lessons } = analysis;
+        const { stats, openings, timeStats, keyGames, lessons } = analysis;
         
         let html = `
             <div class="stat-card">
@@ -286,19 +353,37 @@ class ChessAnalyzer {
                     </div>
                     <div class="stat-item">
                         <div class="value">${stats.winRate}%</div>
-                        <div class="label">Victoires</div>
+                        <div class="label">Victoires (${stats.wins})</div>
                     </div>
                     <div class="stat-item loss">
                         <div class="value">${stats.lossRate}%</div>
-                        <div class="label">Défaites</div>
+                        <div class="label">Défaites (${stats.losses})</div>
                     </div>
                     <div class="stat-item draw">
                         <div class="value">${stats.drawRate}%</div>
-                        <div class="label">Nuls</div>
+                        <div class="label">Nuls (${stats.draws})</div>
                     </div>
                 </div>
+                ${stats.unknown > 0 ? `<p style="color:var(--text-muted);font-size:0.85em;margin-top:10px">${stats.unknown} partie(s) avec résultat non détecté</p>` : ''}
             </div>
         `;
+        
+        if (timeStats.length > 0) {
+            html += `
+                <div class="stat-card">
+                    <h3>⏱️ Performance par cadence</h3>
+                    <div class="stat-grid">
+            `;
+            timeStats.forEach(tc => {
+                html += `
+                    <div class="stat-item">
+                        <div class="value" style="font-size:1.5em">${tc.timeClass}</div>
+                        <div class="label">${tc.count} parties · ${tc.winRate}% win</div>
+                    </div>
+                `;
+            });
+            html += `</div></div>`;
+        }
         
         if (openings.length > 0) {
             html += `
@@ -307,12 +392,25 @@ class ChessAnalyzer {
                     <div class="opening-list">
             `;
             openings.forEach(op => {
-                html += `<span class="opening-tag">${op.move} · ${op.percentage}%</span>`;
+                html += `<span class="opening-tag">${op.move} · ${op.percentage}% · ${op.winRate}% win</span>`;
             });
-            html += `
-                    </div>
-                </div>
+            html += `</div></div>`;
+        }
+        
+        if (keyGames) {
+            html += `<div class="stat-card">
+                <h3>📅 Agenda des parties clés</h3>
             `;
+            if (keyGames.bestWin) {
+                html += `<div class="improvement-item"><strong>🏆 Meilleure victoire :</strong> ${keyGames.bestWin.moves} coups ${keyGames.bestWin.url ? `<a href="${keyGames.bestWin.url}" target="_blank" style="color:var(--accent-gold)">voir la partie</a>` : ''}</div>`;
+            }
+            if (keyGames.worstLoss) {
+                html += `<div class="improvement-item"><strong>⚠️ Pire défaite :</strong> ${keyGames.worstLoss.moves} coups seulement ${keyGames.worstLoss.url ? `<a href="${keyGames.worstLoss.url}" target="_blank" style="color:var(--accent-red)">voir la partie</a>` : ''} - blunder probable en ouverture</div>`;
+            }
+            if (keyGames.longest) {
+                html += `<div class="improvement-item"><strong>📖 Partie la plus longue :</strong> ${keyGames.longest.moves} coups (${keyGames.longest.result})</div>`;
+            }
+            html += `</div>`;
         }
         
         html += `<div class="lesson-card">

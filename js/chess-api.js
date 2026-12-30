@@ -95,10 +95,22 @@ class ChessAPI {
 
     /**
      * Détermine le résultat pour l'utilisateur
+     * Le résultat Chess.com est dans les headers PGN [Result "..."] ou white/black.result
      */
     getUserResult(game, username) {
         const userColor = this.getUserColor(game, username);
-        const result = game.result || '';
+        
+        // Essayer plusieurs sources de résultat
+        let result = game.result || '';
+        
+        if (!result && game.pgn) {
+            const match = game.pgn.match(/\[Result "([^"]+)"\]/);
+            if (match) result = match[1];
+        }
+        
+        if (!result) {
+            result = game.white?.result || game.black?.result || '';
+        }
         
         if (result.includes('1-0')) {
             return userColor === 'white' ? 'win' : 'loss';
