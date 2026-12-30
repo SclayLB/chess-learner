@@ -483,7 +483,9 @@ class ChessAnalyzer {
             html += `
                 <div class="stat-card" style="opacity:0.7">
                     <h3>🤖 Analyse moteur</h3>
-                    <p style="color:var(--text-muted)">Le moteur Stockfish n'a pas pu être chargé. Les statistiques de base sont affichées.</p>
+                    <p style="color:var(--text-muted)">Le moteur Stockfish n'a pas pu être chargé.</p>
+                    <p style="color:var(--accent-red);font-size:0.85em">Détail : ${analysis.engine.error || 'cause inconnue'}</p>
+                    <p style="color:var(--text-muted);font-size:0.85em">Les statistiques de base sont affichées.</p>
                 </div>
             `;
         }

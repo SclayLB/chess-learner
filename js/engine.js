@@ -13,55 +13,98 @@ class ChessEngine {
 
     /**
      * Initialise Stockfish (chargé via CDN dans index.html)
+     * Supporte les deux styles de factory emscripten :
+     * - new Stockfish() (worker blob)
+     * - Stockfish().then(...) (modularized async)
      */
     async init() {
         if (this.initPromise) return this.initPromise;
         
         this.initPromise = new Promise((resolve) => {
-            if (typeof Stockfish === 'undefined' || typeof Chess === 'undefined') {
-                console.warn('Stockfish ou chess.js non chargé');
-                resolve(false);
-                return;
-            }
+            // Diagnostic : vérifier que les librairies sont chargées
+            const hasChess = typeof Chess !== 'undefined';
+            const hasStockfish = typeof Stockfish !== 'undefined';
+            console.log('Diagnostic libs : Chess =', hasChess, ', Stockfish =', hasStockfish);
             
-            try {
-                this.stockfish = new Stockfish();
-            } catch (e) {
-                console.error('Erreur création Stockfish:', e);
+            if (!hasChess || !hasStockfish) {
+                this.initError = !hasChess ? 'chess.js non chargé' : 'Stockfish non chargé (CDN bloqué ?)';
+                console.warn(this.initError);
                 resolve(false);
                 return;
             }
             
             const timeout = setTimeout(() => {
-                console.warn('Timeout initialisation Stockfish');
+                this.initError = 'Timeout initialisation Stockfish (worker bloqué ?)';
+                console.warn(this.initError);
                 resolve(false);
-            }, 15000);
+            }, 20000);
             
-            this.stockfish.onmessage = (e) => {
-                const line = e.data;
-                if (line === 'uciok') {
-                    clearTimeout(timeout);
-                    this.ready = true;
-                    this.stockfish.postMessage('isready');
-                    resolve(true);
-                } else if (line.startsWith('info ') && line.includes(' score ')) {
-                    this.lastInfo = line;
-                } else if (line.startsWith('bestmove')) {
-                    if (this.pendingResolve) {
-                        const resolve = this.pendingResolve;
-                        this.pendingResolve = null;
-                        resolve(this.parseBestMove(line, this.lastInfo));
+            const onReady = () => {
+                clearTimeout(timeout);
+                this.ready = true;
+                console.log('Stockfish initialisé avec succès');
+                resolve(true);
+            };
+            
+            const onError = (e) => {
+                clearTimeout(timeout);
+                this.initError = 'Erreur Stockfish : ' + (e.message || e);
+                console.error(this.initError, e);
+                resolve(false);
+            };
+            
+            const setupInstance = (instance) => {
+                this.stockfish = instance;
+                this.stockfish.onmessage = (e) => {
+                    const line = e.data;
+                    if (line === 'uciok') {
+                        this.stockfish.postMessage('isready');
+                        onReady();
+                    } else if (line.startsWith('info ') && line.includes(' score ')) {
+                        this.lastInfo = line;
+                    } else if (line.startsWith('bestmove')) {
+                        if (this.pendingResolve) {
+                            const resolve = this.pendingResolve;
+                            this.pendingResolve = null;
+                            resolve(this.parseBestMove(line, this.lastInfo));
+                        }
+                    }
+                };
+                this.stockfish.onerror = onError;
+                this.stockfish.postMessage('uci');
+            };
+            
+            try {
+                // Essayer d'abord le style worker : new Stockfish()
+                const result = new Stockfish();
+                
+                // Si c'est une Promise (factory async emscripten), l'attendre
+                if (result && typeof result.then === 'function') {
+                    result.then(setupInstance).catch(onError);
+                } else if (result) {
+                    setupInstance(result);
+                } else {
+                    // Fallback : appeler Stockfish() sans new
+                    const p = Stockfish();
+                    if (p && typeof p.then === 'function') {
+                        p.then(setupInstance).catch(onError);
+                    } else {
+                        onError('Factory Stockfish a retourné une valeur invalide');
                     }
                 }
-            };
-            
-            this.stockfish.onerror = (e) => {
-                clearTimeout(timeout);
-                console.error('Erreur Stockfish:', e);
-                resolve(false);
-            };
-            
-            this.stockfish.postMessage('uci');
+            } catch (e) {
+                // Si new Stockfish() échoue, essayer le style factory async
+                try {
+                    const p = Stockfish();
+                    if (p && typeof p.then === 'function') {
+                        p.then(setupInstance).catch(onError);
+                    } else {
+                        onError(e);
+                    }
+                } catch (e2) {
+                    onError(e2);
+                }
+            }
         });
         
         return this.initPromise;
@@ -296,7 +339,7 @@ class ChessEngine {
     async analyzeGames(games, username, onProgress) {
         const initialized = await this.init();
         if (!initialized) {
-            return { engineAvailable: false };
+            return { engineAvailable: false, error: this.initError || 'erreur inconnue' };
         }
         
         // Limiter à 3 parties récentes pour la performance
