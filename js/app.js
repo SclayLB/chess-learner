@@ -99,6 +99,11 @@
             });
             analysis.engine = engineResults;
             
+            // Régénérer les leçons avec les données moteur pour des conseils spécifiques
+            analysis.lessons = analyzer.generateLessons(
+                analysis.stats, analysis.openings, analysis.mistakes, analysis.timeStats, analysis.engine
+            );
+            
             // Étape 6 : Sauvegarder dans Supabase (si configuré)
             setLoadingStep('Sauvegarde de votre analyse...');
             await supabase.saveAnalysis(analysis);

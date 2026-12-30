@@ -9,7 +9,7 @@ class ChessEngine {
         this.initPromise = null;
         this.pendingResolve = null;
         this.lastInfo = null;
-        this.depth = 8;
+        this.depth = 10;
         this.initError = null;
     }
 
@@ -231,30 +231,52 @@ class ChessEngine {
                 const fenBefore = chess.fen();
                 
                 if (isPlayerTurn) {
+                    // 1. Évaluer la position avant : obtenir le meilleur coup Stockfish (UCI)
                     const before = await this.evaluateFen(fenBefore);
                     
+                    // 2. Jouer le coup réel du joueur
                     const moveResult = chess.move(san);
                     if (!moveResult) {
-                        // Coup invalide : on arrête l'analyse de cette partie pour
-                        // éviter de désynchroniser le replay (données fausses)
                         console.warn('Coup SAN invalide, arrêt partie:', san);
                         replayBroken = true;
                         break;
                     }
                     
-                    const fenAfter = chess.fen();
-                    const after = await this.evaluateFen(fenAfter);
+                    // 3. Convertir le coup joué en UCI pour comparaison avec bestmove
+                    const playedUci = moveResult.from + moveResult.to + (moveResult.promotion || '');
                     
-                    // Perte en centipions : score_before + score_after
-                    // (score_after est du point de vue de l'adversaire)
-                    let loss = before.scoreCp + after.scoreCp;
+                    let loss = 0;
+                    let bestSan = null;
+                    
+                    if (before.bestMove && before.bestMove !== '(none)' && playedUci !== before.bestMove) {
+                        // Le coup joué n'est PAS le bestmove : comparer les deux positions filles
+                        // évaluées avec le MÊME moteur à la MÊME profondeur (bruit annulé)
+                        const afterPlayed = await this.evaluateFen(chess.fen());
+                        
+                        // Position après le BESTMOVE sur une instance temporaire
+                        const tempChess = new Chess(fenBefore);
+                        tempChess.move({
+                            from: before.bestMove.substring(0, 2),
+                            to: before.bestMove.substring(2, 4),
+                            promotion: before.bestMove.length > 4 ? before.bestMove[4] : 'q'
+                        });
+                        const afterBest = await this.evaluateFen(tempChess.fen());
+                        
+                        // Perte = score après coup joué - score après bestmove
+                        // (tous deux du point de vue de l'adversaire au trait)
+                        loss = afterPlayed.scoreCp - afterBest.scoreCp;
+                        bestSan = this.uciToSan(fenBefore, before.bestMove);
+                    } else if (before.bestMove && before.bestMove !== '(none)') {
+                        // Coup joué = bestmove : perte = 0 par construction
+                        loss = 0;
+                        bestSan = this.uciToSan(fenBefore, before.bestMove);
+                    }
+                    
                     loss = Math.max(-10000, Math.min(10000, loss));
-                    
                     losses.push(Math.max(0, loss));
                     analyzedMoves++;
                     
                     const moveNumber = Math.floor(i / 2) + 1;
-                    const bestSan = this.uciToSan(fenBefore, before.bestMove);
                     
                     if (loss > 300) {
                         errors.push({ type: 'blunder', move: san, moveNumber, loss, bestMove: bestSan || before.bestMove });
@@ -264,12 +286,9 @@ class ChessEngine {
                         errors.push({ type: 'inaccuracy', move: san, moveNumber, loss, bestMove: bestSan || before.bestMove });
                     }
                     
-                    // Coup brillant : meilleur coup Stockfish (converti en SAN) ET gain significant
-                    if (bestSan && loss < -100) {
-                        const normalize = (m) => (m || '').replace(/[+#]$/g, '');
-                        if (normalize(moveResult.san) === normalize(bestSan)) {
-                            brilliants.push({ move: san, moveNumber, gain: -loss });
-                        }
+                    // Coup brillant : coup joué différent du bestmove MAIS plus solide que le bestmove
+                    if (loss < -100 && bestSan) {
+                        brilliants.push({ move: san, moveNumber, gain: -loss });
                     }
                     
                 } else {

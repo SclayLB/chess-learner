@@ -247,55 +247,107 @@ class ChessAnalyzer {
     }
 
     /**
-     * Génère des leçons personnalisées
+     * Génère des leçons personnalisées SPÉCIFIQUES et ACTIONNABLES
+     * Utilise les données moteur Stockfish quand disponibles
      */
-    generateLessons(stats, openings, mistakes, timeStats) {
+    generateLessons(stats, openings, mistakes, timeStats, engine) {
         const lessons = [];
         
-        if (stats.winRate < 40 && stats.total > 0) {
-            lessons.push({
-                category: 'Résultats',
-                priority: 'high',
-                title: 'Améliorer votre taux de victoire',
-                content: `Votre taux de victoire est de ${stats.winRate}%. Concentrez-vous sur l'analyse de vos parties perdues.`,
-            });
-        } else if (stats.winRate >= 60) {
-            lessons.push({
-                category: 'Résultats',
-                priority: 'low',
-                title: 'Excellent travail !',
-                content: `Avec un taux de victoire de ${stats.winRate}%, vous êtes sur la bonne voie.`,
-            });
+        // 1. Leçon précision Stockfish (si moteur disponible)
+        if (engine && engine.engineAvailable && engine.games && engine.games.length > 0) {
+            const avgAcc = engine.averageAccuracy;
+            const totalErrors = engine.topErrors ? engine.topErrors.length : 0;
+            
+            if (avgAcc < 60) {
+                lessons.push({
+                    category: 'Précision',
+                    priority: 'high',
+                    title: `Votre précision est de ${avgAcc}% - voici où vous perdez`,
+                    content: `L'analyse Stockfish (profondeur 10) de ${engine.games.length} parties révèle ${totalErrors} erreurs majeures. Votre plus grosse fuite : ${engine.topErrors[0] ? `le coup ${engine.topErrors[0].move} (perte de ${engine.topErrors[0].loss} cp, meilleur coup : ${engine.topErrors[0].bestMove})` : 'analyse en cours'}. Travaillez ces positions précisément.`,
+                });
+            } else {
+                lessons.push({
+                    category: 'Précision',
+                    priority: 'low',
+                    title: `Bonne précision : ${avgAcc}%`,
+                    content: `Votre précision moyenne est de ${avgAcc}%. Continuez à affiner les positions clés détectées par Stockfish.`,
+                });
+            }
+            
+            // Leçon sur la pire partie identifiée par accuracy
+            if (engine.worstGame && engine.bestGame && engine.games.length > 1) {
+                lessons.push({
+                    category: 'Parties clés',
+                    priority: 'medium',
+                    title: `Analysez votre partie à ${engine.worstGame.accuracy}% de précision`,
+                    content: `Votre partie la plus fragile a une précision de ${engine.worstGame.accuracy}% contre ${engine.bestGame.accuracy}% pour votre meilleure. Rejouez la partie à ${engine.worstGame.accuracy}% en identifiant les ${engine.worstGame.errors.length} erreurs détectées.`,
+                });
+            }
         }
         
-        if (openings.length > 0) {
-            const mainOpening = openings[0];
+        // 2. Leçon ouvertures : cibler la pire ouverture jouée régulièrement
+        const weakOpenings = openings.filter(o => o.count >= 2 && parseFloat(o.winRate) < 45);
+        if (weakOpenings.length > 0) {
+            const worst = weakOpenings.sort((a, b) => parseFloat(a.winRate) - parseFloat(b.winRate))[0];
             lessons.push({
                 category: 'Ouvertures',
-                priority: 'medium',
-                title: `Maîtrisez votre ouverture préférée`,
-                content: `Vous jouez principalement ${mainOpening.description} (${mainOpening.percentage}% de vos parties, ${mainOpening.winRate}% de victoires). Approfondissez cette ouverture.`,
+                priority: 'high',
+                title: `Votre ouverture ${worst.move} vous fait perdre`,
+                content: `Vous jouez ${worst.description} dans ${worst.count} parties avec seulement ${worst.winRate}% de victoires. Étudiez les variations principales et les plans typiques de cette ouverture pour inverser la tendance.`,
+            });
+        } else if (openings.length > 0) {
+            const main = openings[0];
+            lessons.push({
+                category: 'Ouvertures',
+                priority: 'low',
+                title: `Solide avec ${main.move}`,
+                content: `Votre ouverture principale (${main.description}) vous donne ${main.winRate}% de victoires sur ${main.count} parties. Maintenez ce travail.`,
             });
         }
         
+        // 3. Leçon cadence : identifier la cadence la plus faible
+        if (timeStats.length > 1) {
+            const sorted = [...timeStats].sort((a, b) => parseFloat(a.winRate) - parseFloat(b.winRate));
+            const weakest = sorted[0];
+            if (parseFloat(weakest.winRate) < 45 && weakest.count >= 2) {
+                lessons.push({
+                    category: 'Cadence',
+                    priority: 'medium',
+                    title: `Vos parties ${weakest.timeClass} sont votre point faible`,
+                    content: `Sur ${weakest.count} parties ${weakest.timeClass}, vous gagnez ${weakest.winRate}%. Travaillez spécifiquement ce format (gestion du temps, calculs rapides).`,
+                });
+            }
+        }
+        
+        // 4. Leçon gestion du temps (timeouts détectés)
         const timePattern = mistakes.patterns.find(p => p.type === 'time_management');
         if (timePattern) {
             lessons.push({
                 category: 'Gestion du temps',
                 priority: 'high',
-                title: 'Améliorez votre gestion du temps',
-                content: timePattern.message,
+                title: 'Vos défaites sur le temps coûtent cher',
+                content: timePattern.message + ' Jouez quelques parties plus lentes pour ancrer votre calcul.',
             });
         }
         
-        // Leçon sur la cadence préférée
-        if (timeStats.length > 0) {
-            const main = timeStats[0];
+        // 5. Leçon blunders précoces
+        const blunderPattern = mistakes.patterns.find(p => p.type === 'blunders');
+        if (blunderPattern) {
             lessons.push({
-                category: 'Cadence',
+                category: 'Ouvertures',
+                priority: 'high',
+                title: 'Vos défaites précoces révèlent une préparation insuffisante',
+                content: blunderPattern.message,
+            });
+        }
+        
+        // 6. Fallback résultats si aucune leçon spécifique
+        if (lessons.length === 0) {
+            lessons.push({
+                category: 'Résultats',
                 priority: 'low',
-                title: `Spécialisez-vous sur le ${main.timeClass}`,
-                content: `Vous jouez mostly du ${main.timeClass} (${main.count} parties, ${main.winRate}% de victoires). Concentrez vos efforts sur ce format.`,
+                title: `Bilan : ${stats.winRate}% de victoires`,
+                content: `Sur ${stats.total} parties analysées : ${stats.wins} victoires, ${stats.losses} défaites, ${stats.draws} nuls. Poursuivez votre progression.`,
             });
         }
         
