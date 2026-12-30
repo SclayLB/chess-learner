@@ -9,7 +9,7 @@ class ChessEngine {
         this.initPromise = null;
         this.pendingResolve = null;
         this.lastInfo = null;
-        this.depth = 7;
+        this.depth = 8;
         this.initError = null;
     }
 
@@ -174,6 +174,24 @@ class ChessEngine {
     }
 
     /**
+     * Convertit un coup UCI (ex: g1f3) en SAN (ex: Cf3) via chess.js
+     */
+    uciToSan(fen, uci) {
+        if (!uci || uci === '(none)') return null;
+        try {
+            const temp = new Chess(fen);
+            const move = temp.move({
+                from: uci.substring(0, 2),
+                to: uci.substring(2, 4),
+                promotion: uci.length > 4 ? uci[4] : 'q'
+            });
+            return move ? move.san : null;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    /**
      * Analyse une partie PGN avec Stockfish
      * N'évalue que les positions avant/après les coups DU JOUEUR
      */
@@ -182,14 +200,22 @@ class ChessEngine {
         const sans = this.extractSanMoves(pgn);
         
         const whiteMatch = pgn.match(/\[White "([^"]+)"\]/);
+        const blackMatch = pgn.match(/\[Black "([^"]+)"\]/);
         const whiteUser = whiteMatch ? whiteMatch[1].toLowerCase() : '';
-        const playerIsWhite = whiteUser === username.toLowerCase();
+        const blackUser = blackMatch ? blackMatch[1].toLowerCase() : '';
+        const usernameLower = username.toLowerCase();
+        // Déterminer la couleur du joueur avec fallback
+        let playerIsWhite;
+        if (whiteUser === usernameLower) playerIsWhite = true;
+        else if (blackUser === usernameLower) playerIsWhite = false;
+        else playerIsWhite = true; // fallback : supposons blanches
         
         const errors = [];
         const brilliants = [];
         const losses = [];
         let analyzedMoves = 0;
         let playerMoveCount = 0;
+        let replayBroken = false;
         
         for (let i = 0; i < sans.length; i++) {
             const turn = i % 2 === 0 ? 'w' : 'b';
@@ -209,14 +235,18 @@ class ChessEngine {
                     
                     const moveResult = chess.move(san);
                     if (!moveResult) {
-                        console.warn('Coup SAN non reconnu:', san);
-                        continue;
+                        // Coup invalide : on arrête l'analyse de cette partie pour
+                        // éviter de désynchroniser le replay (données fausses)
+                        console.warn('Coup SAN invalide, arrêt partie:', san);
+                        replayBroken = true;
+                        break;
                     }
                     
                     const fenAfter = chess.fen();
                     const after = await this.evaluateFen(fenAfter);
                     
-                    // Perte en centipions : score_before + score_after (score_after du point de vue adverse)
+                    // Perte en centipions : score_before + score_after
+                    // (score_after est du point de vue de l'adversaire)
                     let loss = before.scoreCp + after.scoreCp;
                     loss = Math.max(-10000, Math.min(10000, loss));
                     
@@ -224,19 +254,20 @@ class ChessEngine {
                     analyzedMoves++;
                     
                     const moveNumber = Math.floor(i / 2) + 1;
+                    const bestSan = this.uciToSan(fenBefore, before.bestMove);
                     
                     if (loss > 300) {
-                        errors.push({ type: 'blunder', move: san, moveNumber, loss, bestMove: before.bestMove });
+                        errors.push({ type: 'blunder', move: san, moveNumber, loss, bestMove: bestSan || before.bestMove });
                     } else if (loss > 100) {
-                        errors.push({ type: 'mistake', move: san, moveNumber, loss, bestMove: before.bestMove });
+                        errors.push({ type: 'mistake', move: san, moveNumber, loss, bestMove: bestSan || before.bestMove });
                     } else if (loss > 50) {
-                        errors.push({ type: 'inaccuracy', move: san, moveNumber, loss, bestMove: before.bestMove });
+                        errors.push({ type: 'inaccuracy', move: san, moveNumber, loss, bestMove: bestSan || before.bestMove });
                     }
                     
-                    // Coup brillant : meilleur coup Stockfish ET gain significant
-                    if (before.bestMove && loss < -100) {
+                    // Coup brillant : meilleur coup Stockfish (converti en SAN) ET gain significant
+                    if (bestSan && loss < -100) {
                         const normalize = (m) => (m || '').replace(/[+#]$/g, '');
-                        if (normalize(moveResult.san) === normalize(before.bestMove)) {
+                        if (normalize(moveResult.san) === normalize(bestSan)) {
                             brilliants.push({ move: san, moveNumber, gain: -loss });
                         }
                     }
@@ -244,12 +275,14 @@ class ChessEngine {
                 } else {
                     const moveResult = chess.move(san);
                     if (!moveResult) {
-                        console.warn('Coup SAN adversaire non reconnu:', san);
+                        console.warn('Coup SAN adversaire invalide, arrêt partie:', san);
+                        replayBroken = true;
                         break;
                     }
                 }
             } catch (e) {
                 console.error('Erreur analyse coup', san, e);
+                replayBroken = true;
                 break;
             }
             
@@ -275,7 +308,8 @@ class ChessEngine {
             brilliants: brilliants.slice(0, 10),
             analyzedMoves,
             totalPlayerMoves: playerMoveCount,
-            avgLoss: Math.round(avgLoss * 10) / 10
+            avgLoss: Math.round(avgLoss * 10) / 10,
+            partial: replayBroken || analyzedMoves < playerMoveCount * 0.5
         };
     }
 
@@ -288,8 +322,8 @@ class ChessEngine {
             return { engineAvailable: false, error: this.initError || 'erreur inconnue' };
         }
         
-        // Limiter à 3 parties pour la performance
-        const gamesToAnalyze = games.slice(0, 3);
+        // Limiter à 5 parties pour la performance
+        const gamesToAnalyze = games.slice(0, 5);
         const results = [];
         
         for (let i = 0; i < gamesToAnalyze.length; i++) {

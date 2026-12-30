@@ -27,7 +27,6 @@ class ChessAnalyzer {
         const stats = this.calculateStats(games, username);
         const openings = this.analyzeOpenings(games, username);
         const timeStats = this.analyzeTimeControls(games, username);
-        const keyGames = this.findKeyGames(games, username);
         const mistakes = this.detectCommonMistakes(games, username);
         const lessons = this.generateLessons(stats, openings, mistakes, timeStats);
         
@@ -37,7 +36,6 @@ class ChessAnalyzer {
             stats,
             openings,
             timeStats,
-            keyGames,
             mistakes,
             lessons,
             analyzedAt: new Date().toISOString()
@@ -201,35 +199,6 @@ class ChessAnalyzer {
     }
 
     /**
-     * Trouve les parties clés (plus longue, plus courte, etc.)
-     */
-    findKeyGames(games, username) {
-        const api = new ChessAPI();
-        const gamesWithMoves = games.map(g => ({
-            game: g,
-            moves: this.countMoves(g.pgn),
-            result: api.getUserResult(g, username),
-            url: g.url || ''
-        })).filter(g => g.moves > 0);
-        
-        if (gamesWithMoves.length === 0) return null;
-        
-        const sortedByLength = [...gamesWithMoves].sort((a, b) => b.moves - a.moves);
-        const longest = sortedByLength[0];
-        const shortest = sortedByLength[sortedByLength.length - 1];
-        
-        // Meilleure victoire (partie la plus longue gagnée)
-        const wins = gamesWithMoves.filter(g => g.result === 'win');
-        const bestWin = wins.length > 0 ? wins.sort((a, b) => b.moves - a.moves)[0] : null;
-        
-        // Pire défaite (partie la plus courte perdue = blunder probable)
-        const losses = gamesWithMoves.filter(g => g.result === 'loss');
-        const worstLoss = losses.length > 0 ? losses.sort((a, b) => a.moves - b.moves)[0] : null;
-        
-        return { longest, shortest, bestWin, worstLoss, total: gamesWithMoves.length };
-    }
-
-    /**
      * Détecte les erreurs communes
      */
     detectCommonMistakes(games, username) {
@@ -341,7 +310,7 @@ class ChessAnalyzer {
             return `<div class="error-card"><div class="error-icon">⚠️</div><p>${analysis.error}</p></div>`;
         }
         
-        const { stats, openings, timeStats, keyGames, lessons } = analysis;
+        const { stats, openings, timeStats, lessons } = analysis;
         
         let html = `
             <div class="stat-card">
@@ -395,22 +364,6 @@ class ChessAnalyzer {
                 html += `<span class="opening-tag">${op.move} · ${op.percentage}% · ${op.winRate}% win</span>`;
             });
             html += `</div></div>`;
-        }
-        
-        if (keyGames) {
-            html += `<div class="stat-card">
-                <h3>📅 Agenda des parties clés</h3>
-            `;
-            if (keyGames.bestWin) {
-                html += `<div class="improvement-item"><strong>🏆 Meilleure victoire :</strong> ${keyGames.bestWin.moves} coups ${keyGames.bestWin.url ? `<a href="${keyGames.bestWin.url}" target="_blank" style="color:var(--accent-gold)">voir la partie</a>` : ''}</div>`;
-            }
-            if (keyGames.worstLoss) {
-                html += `<div class="improvement-item"><strong>⚠️ Pire défaite :</strong> ${keyGames.worstLoss.moves} coups seulement ${keyGames.worstLoss.url ? `<a href="${keyGames.worstLoss.url}" target="_blank" style="color:var(--accent-red)">voir la partie</a>` : ''} - blunder probable en ouverture</div>`;
-            }
-            if (keyGames.longest) {
-                html += `<div class="improvement-item"><strong>📖 Partie la plus longue :</strong> ${keyGames.longest.moves} coups (${keyGames.longest.result})</div>`;
-            }
-            html += `</div>`;
         }
         
         // Section analyse moteur Stockfish
