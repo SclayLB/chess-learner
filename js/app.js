@@ -87,15 +87,23 @@
                 throw new Error('Aucune partie trouvée où vous étiez impliqué');
             }
             
-            // Étape 4 : Analyser
+            // Étape 4 : Analyser (stats de base)
             setLoadingStep('Génération de votre leçon personnalisée...');
             const analysis = analyzer.analyze(userGames, username);
             
-            // Étape 5 : Sauvegarder dans Supabase (si configuré)
+            // Étape 5 : Analyse moteur Stockfish (accuracy, erreurs, coups brillants)
+            const engine = new ChessEngine();
+            setLoadingStep('Initialisation du moteur Stockfish...');
+            const engineResults = await engine.analyzeGames(userGames, username, (step) => {
+                setLoadingStep(step);
+            });
+            analysis.engine = engineResults;
+            
+            // Étape 6 : Sauvegarder dans Supabase (si configuré)
             setLoadingStep('Sauvegarde de votre analyse...');
             await supabase.saveAnalysis(analysis);
             
-            // Étape 6 : Afficher les résultats
+            // Étape 7 : Afficher les résultats
             completeProgress();
             setTimeout(() => showResults(analysis), 500);
             

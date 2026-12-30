@@ -413,6 +413,81 @@ class ChessAnalyzer {
             html += `</div>`;
         }
         
+        // Section analyse moteur Stockfish
+        if (analysis.engine && analysis.engine.engineAvailable) {
+            const eng = analysis.engine;
+            html += `
+                <div class="stat-card" style="border-left-color:var(--accent-blue)">
+                    <h3 style="color:var(--accent-blue)">🤖 Analyse moteur Stockfish</h3>
+                    <div class="stat-grid">
+                        <div class="stat-item">
+                            <div class="value" style="background:linear-gradient(135deg,var(--accent-blue),#2563eb);-webkit-background-clip:text;-webkit-text-fill-color:transparent">${eng.averageAccuracy}%</div>
+                            <div class="label">Accuracy moyenne</div>
+                        </div>
+                        <div class="stat-item">
+                            <div class="value" style="font-size:1.5em">${eng.games.length}</div>
+                            <div class="label">Parties analysées</div>
+                        </div>
+                    </div>
+            `;
+            
+            if (eng.bestGame && eng.worstGame) {
+                html += `
+                    <div class="improvement-item" style="border-left-color:var(--accent-green)">
+                        <strong style="color:var(--accent-green)">🏆 Meilleure partie :</strong> ${eng.bestGame.accuracy}% de précision
+                        ${eng.bestGame.url ? `<a href="${eng.bestGame.url}" target="_blank" style="color:var(--accent-gold)">voir la partie</a>` : ''}
+                    </div>
+                    <div class="improvement-item" style="border-left-color:var(--accent-red)">
+                        <strong style="color:var(--accent-red)">📉 Partie à améliorer :</strong> ${eng.worstGame.accuracy}% de précision
+                        ${eng.worstGame.url ? `<a href="${eng.worstGame.url}" target="_blank" style="color:var(--accent-gold)">voir la partie</a>` : ''}
+                    </div>
+                `;
+            }
+            html += `</div>`;
+            
+            // Top erreurs
+            if (eng.topErrors && eng.topErrors.length > 0) {
+                html += `
+                    <div class="stat-card" style="border-left-color:var(--accent-red)">
+                        <h3 style="color:var(--accent-red)">⚠️ Principales erreurs détectées</h3>
+                `;
+                eng.topErrors.forEach(err => {
+                    const typeLabel = err.type === 'blunder' ? 'Blunder' : err.type === 'mistake' ? 'Erreur' : 'Imprécision';
+                    html += `
+                        <div class="improvement-item" style="border-left-color:var(--accent-red)">
+                            <strong>${typeLabel} au coup ${err.moveNumber} : ${err.move}</strong>
+                            <span style="color:var(--text-muted)"> (perte ${err.loss} cp, meilleur coup : ${err.bestMove || '?'})</span>
+                        </div>
+                    `;
+                });
+                html += `</div>`;
+            }
+            
+            // Top coups brillants
+            if (eng.topBrilliants && eng.topBrilliants.length > 0) {
+                html += `
+                    <div class="stat-card" style="border-left-color:var(--accent-green)">
+                        <h3 style="color:var(--accent-green)">💎 Coups brillants détectés</h3>
+                `;
+                eng.topBrilliants.forEach(b => {
+                    html += `
+                        <div class="improvement-item" style="border-left-color:var(--accent-green)">
+                            <strong>Coup ${b.moveNumber} : ${b.move}</strong>
+                            <span style="color:var(--text-muted)"> (gain ${b.gain} cp)</span>
+                        </div>
+                    `;
+                });
+                html += `</div>`;
+            }
+        } else if (analysis.engine && !analysis.engine.engineAvailable) {
+            html += `
+                <div class="stat-card" style="opacity:0.7">
+                    <h3>🤖 Analyse moteur</h3>
+                    <p style="color:var(--text-muted)">Le moteur Stockfish n'a pas pu être chargé. Les statistiques de base sont affichées.</p>
+                </div>
+            `;
+        }
+        
         html += `<div class="lesson-card">
             <h3>Votre Leçon Personnalisée</h3>
         `;
