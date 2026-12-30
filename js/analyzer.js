@@ -8,7 +8,7 @@ class ChessAnalyzer {
             'd4': 'Ouverture fermé (1.d4)',
             'c4': 'Ouverture anglaise (1.c4)',
             'Nf3': 'Ouverture Réti (1.Cf3)',
-            'g3': 'Ouverture King's Indian Attack',
+            'g3': "Ouverture King's Indian Attack",
             'f4': 'Ouverture Bird',
             'b3': 'Ouverture Larsen'
         };
