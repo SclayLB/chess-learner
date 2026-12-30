@@ -5,63 +5,120 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Chess Learner - Analyse Personnalisée de vos Parties</title>
     <link rel="stylesheet" href="css/style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 </head>
 <body>
+    <!-- Fond animée avec motif d'échiquier -->
+    <div class="chess-bg"></div>
+    
     <div class="container">
-        <header>
-            <h1>♟️ Chess Learner</h1>
-            <p class="subtitle">Analysez vos parties Chess.com et recevez une leçon personnalisée</p>
-            <p class="disclaimer">Non affilié à Chess.com</p>
+        <header class="hero">
+            <div class="logo-container">
+                <div class="chess-piece">♞</div>
+                <h1>Chess<span class="accent">Learner</span></h1>
+            </div>
+            <p class="tagline">Transformez vos parties en leçons personnalisées</p>
+            <p class="disclaimer">Propulsé par l'API publique Chess.com · Non affilié</p>
         </header>
 
-        <main>
+        <main class="main-card">
             <section class="input-section">
-                <h2>Entrez votre pseudo Chess.com</h2>
-                <div class="input-group">
-                    <input 
-                        type="text" 
-                        id="username" 
-                        placeholder="Votre pseudo Chess.com"
-                        maxlength="20"
-                    >
-                    <button id="analyze-btn" class="btn-primary">Analyser mes parties</button>
+                <div class="section-header">
+                    <h2>🔍 Analysez vos parties</h2>
+                    <p>Entrez votre pseudo Chess.com pour découvrir vos points forts et axes d'amélioration</p>
                 </div>
-                <p class="hint">Ex: hikaru, magnuscarlsen, etc.</p>
+                
+                <div class="input-wrapper">
+                    <div class="input-group">
+                        <span class="input-icon">♟</span>
+                        <input 
+                            type="text" 
+                            id="username" 
+                            placeholder="Votre pseudo Chess.com"
+                            maxlength="20"
+                            autocomplete="off"
+                        >
+                    </div>
+                    <button id="analyze-btn" class="btn-analyze">
+                        <span>Analyser</span>
+                        <span class="btn-arrow">→</span>
+                    </button>
+                </div>
+                
+                <div class="examples">
+                    <span class="examples-label">Essayez :</span>
+                    <button class="example-btn" data-username="hikaru">hikaru</button>
+                    <button class="example-btn" data-username="MagnusCarlsen">MagnusCarlsen</button>
+                    <button class="example-btn" data-username="GMHikaru">GMHikaru</button>
+                </div>
             </section>
 
             <section id="loading" class="loading-section hidden">
-                <div class="spinner"></div>
-                <p>Récupération et analyse de vos parties en cours...</p>
+                <div class="loading-animation">
+                    <div class="chess-spinner">
+                        <div class="piece">♔</div>
+                        <div class="piece">♕</div>
+                        <div class="piece">♖</div>
+                        <div class="piece">♗</div>
+                        <div class="piece">♘</div>
+                        <div class="piece">♙</div>
+                    </div>
+                </div>
+                <h3>Analyse en cours...</h3>
                 <p class="loading-step" id="loading-step">Initialisation...</p>
+                <div class="progress-bar">
+                    <div class="progress-fill" id="progress-fill"></div>
+                </div>
             </section>
 
             <section id="results" class="results-section hidden">
-                <h2>📊 Votre Analyse Personnalisée</h2>
+                <div class="results-header">
+                    <h2>📊 Votre Analyse</h2>
+                    <button class="btn-refresh" id="new-analysis">Nouvelle analyse</button>
+                </div>
                 <div id="results-content"></div>
             </section>
 
             <section id="error" class="error-section hidden">
-                <div class="error-box">
-                    <h3>❌ Erreur</h3>
+                <div class="error-card">
+                    <div class="error-icon">⚠️</div>
+                    <h3>Oups, une erreur</h3>
                     <p id="error-message"></p>
+                    <button class="btn-retry" onclick="location.reload()">Réessayer</button>
                 </div>
             </section>
         </main>
 
-        <footer>
-            <p>
-                <a href="https://github.com/SclayLB/chess-learner" target="_blank">Code source</a> | 
-                <a href="https://vercel.com/new" target="_blank">Déployer sur Vercel</a>
-            </p>
-            <p class="footer-note">
-                Cette application utilise l'API publique Chess.com. 
-                Chess.com n'est pas affilié à ce projet.
-            </p>
+        <footer class="footer">
+            <div class="footer-content">
+                <p>
+                    <a href="https://github.com/SclayLB/chess-learner" target="_blank" class="footer-link">
+                        <span>📂</span> Code source
+                    </a>
+                    <span class="separator">·</span>
+                    <a href="https://vercel.com/new" target="_blank" class="footer-link">
+                        <span>🚀</span> Déployer
+                    </a>
+                </p>
+                <p class="footer-note">
+                    Cette application utilise l'API publique Chess.com. 
+                    Chess.com n'est pas affilié à ce projet.
+                </p>
+            </div>
         </footer>
     </div>
 
+    <!-- Configuration Supabase (injectée par Vercel) -->
+    <script>
+        // Ces variables seront remplies depuis les variables d'environnement Vercel
+        window.SUPABASE_URL = '{{SUPABASE_URL}}';
+        window.SUPABASE_ANON_KEY = '{{SUPABASE_ANON_KEY}}';
+    </script>
     <script src="js/chess-api.js"></script>
     <script src="js/analyzer.js"></script>
+    <script src="js/supabase.js"></script>
     <script src="js/app.js"></script>
 </body>
 </html>

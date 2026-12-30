@@ -271,7 +271,7 @@ class ChessAnalyzer {
      */
     generateResultsHTML(analysis) {
         if (analysis.error) {
-            return `<div class="error-box"><p>${analysis.error}</p></div>`;
+            return `<div class="error-card"><div class="error-icon">⚠️</div><p>${analysis.error}</p></div>`;
         }
         
         const { stats, openings, lessons } = analysis;
@@ -288,11 +288,11 @@ class ChessAnalyzer {
                         <div class="value">${stats.winRate}%</div>
                         <div class="label">Victoires</div>
                     </div>
-                    <div class="stat-item">
+                    <div class="stat-item loss">
                         <div class="value">${stats.lossRate}%</div>
                         <div class="label">Défaites</div>
                     </div>
-                    <div class="stat-item">
+                    <div class="stat-item draw">
                         <div class="value">${stats.drawRate}%</div>
                         <div class="label">Nuls</div>
                     </div>
@@ -307,7 +307,7 @@ class ChessAnalyzer {
                     <div class="opening-list">
             `;
             openings.forEach(op => {
-                html += `<span class="opening-tag">${op.move} (${op.percentage}%)</span>`;
+                html += `<span class="opening-tag">${op.move} · ${op.percentage}%</span>`;
             });
             html += `
                     </div>
@@ -316,23 +316,19 @@ class ChessAnalyzer {
         }
         
         html += `<div class="lesson-card">
-            <h3>🎓 Votre Leçon Personnalisée</h3>
-            <ul>
+            <h3>Votre Leçon Personnalisée</h3>
         `;
         
         lessons.forEach(lesson => {
             html += `
-                <li>
-                    <strong>${lesson.title}</strong><br>
-                    ${lesson.content}
-                </li>
+                <div class="lesson-item">
+                    <div class="lesson-title">${lesson.title}</div>
+                    <div class="lesson-content">${lesson.content}</div>
+                </div>
             `;
         });
         
-        html += `
-            </ul>
-        </div>
-        `;
+        html += `</div>`;
         
         return html;
     }
