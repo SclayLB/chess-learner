@@ -40,8 +40,9 @@ module.exports = async (req, res) => {
         const response = await fetch(chessApiUrl, {
             method: 'GET',
             headers: {
-                'User-Agent': 'ChessLearner/1.0 (https://github.com/SclayLB/chess-learner; contact: your-email@example.com)',
-                'Accept': 'application/json'
+                'User-Agent': 'Mozilla/5.0 (compatible; ChessLearner/1.0; +https://github.com/SclayLB/chess-learner)',
+                'Accept': 'application/json',
+                'Accept-Language': 'en-US,en;q=0.9'
             }
         });
         
