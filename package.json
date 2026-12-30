@@ -1,0 +1,19 @@
+{
+  "name": "chess-learner",
+  "version": "1.0.0",
+  "description": "Analyse personnalisée de vos parties Chess.com",
+  "main": "index.html",
+  "scripts": {
+    "dev": "vercel dev",
+    "deploy": "vercel --prod"
+  },
+  "keywords": [
+    "chess",
+    "chess.com",
+    "analysis",
+    "learning"
+  ],
+  "author": "SclayLB",
+  "license": "MIT",
+  "dependencies": {}
+}
