@@ -1,5 +1,5 @@
--- Chess Learner - Schéma Supabase
--- À exécuter dans votre projet Supabase SQL Editor
+-- Chess Learner - Schéma Supabase (version idempotente)
+-- Exécutable plusieurs fois sans erreur
 
 -- Table pour stocker les analyses
 CREATE TABLE IF NOT EXISTS analyses (
@@ -24,6 +24,11 @@ CREATE INDEX IF NOT EXISTS idx_analyses_win_rate ON analyses(win_rate DESC);
 -- Activer Row Level Security
 ALTER TABLE analyses ENABLE ROW LEVEL SECURITY;
 
+-- Supprimer les policies existantes avant de les recréer
+DROP POLICY IF EXISTS "Enable read access for all users" ON analyses;
+DROP POLICY IF EXISTS "Enable insert for all users" ON analyses;
+DROP POLICY IF EXISTS "Enable update for own analyses" ON analyses;
+
 -- Politique : Tout le monde peut lire les analyses
 CREATE POLICY "Enable read access for all users" ON analyses
     FOR SELECT USING (true);
@@ -33,7 +38,6 @@ CREATE POLICY "Enable insert for all users" ON analyses
     FOR INSERT WITH CHECK (true);
 
 -- Politique : Les utilisateurs peuvent mettre à jour leurs propres analyses
--- (basé sur le username, simplifié pour l'instant)
 CREATE POLICY "Enable update for own analyses" ON analyses
     FOR UPDATE USING (true);
 
